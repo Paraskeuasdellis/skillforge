@@ -5,8 +5,8 @@ import type { Draft, EntryLog, SetLog } from './state'
 export const emptyEntry = (p: PlanItem): EntryLog => ({ slot: p.slot.key, ex: p.ex, sets: [], pain: 0 })
 export const entryOf = (d: Draft, p: PlanItem): EntryLog => d.entries[p.slot.key] ?? emptyEntry(p)
 
-export function newDraft(day: Draft['day'], date: string, week: number): Draft {
-  return { day, date, week, entries: {}, stage: 'warm', pos: 0, warm: 0 }
+export function newDraft(day: Draft['day'], date: string, week: number, program: Draft['program'] = 1): Draft {
+  return { day, date, week, program, entries: {}, stage: 'warm', pos: 0, warm: 0 }
 }
 
 /** Open exercise number `pos`, or the summary after the last one. */

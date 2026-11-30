@@ -1,4 +1,5 @@
 import type { Exercise } from './types'
+import { ADVANCED } from './advanced'
 
 const v = (id: string, title: string) => ({ id, title })
 
@@ -13,7 +14,7 @@ const MAL_BAND = v('vaUvuU18phw', 'Maltese με λάστιχο στους κρί
 const BODYLINE = v('44ScXWFaVBs', 'Bodyline Drills (side plank, hollow, arch)')
 const RING_SUP = v('6IWGetY9qLw', 'The Ring Support Hold')
 
-export const EXERCISES: Exercise[] = [
+const CORE_SET: Exercise[] = [
   // ───────── PULL ─────────
   {
     id: 'pullup', name: 'Έλξεις (Pull-ups)', category: 'pull', metric: 'reps',
@@ -319,4 +320,5 @@ export const EXERCISES: Exercise[] = [
   },
 ]
 
+export const EXERCISES: Exercise[] = [...CORE_SET, ...ADVANCED]
 export const EX: Record<string, Exercise> = Object.fromEntries(EXERCISES.map((e) => [e.id, e]))

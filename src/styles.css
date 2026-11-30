@@ -109,10 +109,15 @@ nav button.on{color:var(--text);border-color:var(--blue);font-weight:700}
 .tabs button{background:none;border:0;border-bottom:3px solid transparent;padding:8px 0 10px;color:var(--muted);min-height:44px}
 .tabs button.on{border-color:var(--blue);color:var(--text);font-weight:700}
 .seg{display:grid;grid-template-columns:1fr 1fr;gap:4px;background:var(--line);padding:4px;border-radius:14px}
+.seg.three{grid-template-columns:repeat(3,1fr)}
 .seg button{min-height:46px;border:0;background:none;border-radius:11px;font-weight:700}
 .seg button.on{background:var(--panel)}
 .here{background:var(--panel);border-radius:18px;padding:18px;border-top:8px solid var(--here)}
 .here>p:first-child{color:var(--muted);font-size:16px}.here h2{margin:0;font-size:30px}
+.card{background:var(--panel);border-radius:18px;padding:18px}.card>p:first-child{color:var(--muted);font-size:16px}.card h2{margin:0;font-size:30px}
+.suggest{background:var(--panel);border:2px solid var(--good);border-radius:16px;padding:16px;gap:10px}
+.suggest h2{margin:0;font-size:24px}.suggest .pair{justify-content:flex-start}
+.suggest.down{border-color:var(--warn)}
 .gate{list-style:none}.gate li{display:flex;flex-direction:column;border-top:1px solid var(--line);padding:10px 0}
 .gate span{color:var(--muted);font-size:16px}.gate .ok span{color:var(--good);font-weight:700}
 

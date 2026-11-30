@@ -1,9 +1,10 @@
 import { useState } from 'react'
 import { EX } from '../data/exercises'
-import { DAYS } from '../data/program'
+import { STAGES } from '../data/program'
 import { BASELINE, isoDate, type TestResult } from '../logic/state'
 import { useStore } from '../ui/store'
 import { Skills } from './Skills'
+import { Stages } from './Stages'
 
 const FIELDS: [keyof Omit<TestResult, 'date'>, string][] = [['pullups', 'Μέγ. έλξεις'], ['dips', 'Μέγ. βυθίσεις'], ['pushups', 'Μέγ. κάμψεις'], ['pike', 'Μέγ. pike push-ups'], ['sidePlank', 'Πλάγια σανίδα (δευτερόλεπτα, αδύναμη πλευρά)'], ['hollow', 'Hollow body (δευτερόλεπτα)']]
 
@@ -58,8 +59,8 @@ function Records() {
       </details>
       <h2>Ιστορικό</h2>
       {[...sorted].reverse().map((s) => (
-        <details key={s.id} className="more"><summary>{s.date}: {DAYS[s.day].title}</summary>
-          {s.entries.map((e) => <p key={e.slot}><b>{EX[e.ex].name}:</b> {e.sets.map((x) => `${x.value}${x.side ? (x.side === 'L' ? ' αρ.' : ' δεξ.') : ''}`).join(', ') || '–'}{e.pain ? `. Πόνος ${e.pain} στα 10` : ''}{e.note ? `. ${e.note}` : ''}</p>)}
+        <details key={s.id} className="more"><summary>{s.date}: {STAGES[s.program ?? 1].days[s.day].title}</summary>
+          {s.entries.map((e) => <p key={e.slot}><b>{EX[e.ex].name}{e.kg ? ` (+${e.kg} κιλά)` : ''}:</b> {e.sets.map((x) => `${x.value}${x.side ? (x.side === 'L' ? ' αρ.' : ' δεξ.') : ''}`).join(', ') || '–'}{e.pain ? `. Πόνος ${e.pain} στα 10` : ''}{e.note ? `. ${e.note}` : ''}</p>)}
           <button className="btn quiet" onClick={() => { if (confirm('Οριστική διαγραφή αυτής της προπόνησης;')) update((st) => ({ ...st, sessions: st.sessions.filter((x) => x.id !== s.id) })) }}>Διαγραφή</button>
         </details>
       ))}
@@ -68,16 +69,15 @@ function Records() {
   )
 }
 
-export function Progress() {
-  const [view, setView] = useState<'skills' | 'records'>('skills')
+export type ProgressView = 'skills' | 'stages' | 'records'
+const VIEWS = [['skills', 'Σκάλες'], ['stages', 'Στάδια'], ['records', 'Τεστ και ιστορικό']] as const
+
+export function Progress({ view, setView }: { view: ProgressView; setView: (v: ProgressView) => void }) {
   return (
     <main>
       <h1>Η πορεία μου</h1>
-      <div className="tabs">
-        <button className={view === 'skills' ? 'on' : ''} aria-pressed={view === 'skills'} onClick={() => setView('skills')}>Σκάλες skills</button>
-        <button className={view === 'records' ? 'on' : ''} aria-pressed={view === 'records'} onClick={() => setView('records')}>Τεστ και ιστορικό</button>
-      </div>
-      {view === 'skills' ? <Skills /> : <Records />}
+      <div className="tabs">{VIEWS.map(([k, n]) => <button key={k} className={view === k ? 'on' : ''} aria-pressed={view === k} onClick={() => setView(k)}>{n}</button>)}</div>
+      {view === 'skills' ? <Skills /> : view === 'stages' ? <Stages /> : <Records />}
     </main>
   )
 }

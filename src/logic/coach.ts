@@ -1,6 +1,6 @@
-import { DAYS, DAY_ORDER, FLAG_LADDER, PLANCHE_LADDER, type DayKey, type Slot, type LadderStep } from '../data/program'
+import { DAY_ORDER, STAGES, TRACKS, type DayKey, type Slot, type StageId, type Step, type TrackId } from '../data/program'
 import { EX } from '../data/exercises'
-import type { AppState, EntryLog, Session } from './state'
+import type { AppState, Draft, EntryLog, Session } from './state'
 
 export const CYCLE = 13
 export type PhaseKind = 'intro' | 'build' | 'deload' | 'test'
@@ -31,19 +31,28 @@ export function targetRir(slot: Slot, kind: PhaseKind): number | undefined {
   return kind === 'build' ? slot.rir : slot.rir + 1
 }
 
-export function resolveSlot(slot: Slot, flagStep: number, plancheStep: number): string {
-  if ('ex' in slot.ref) return slot.ref.ex
-  switch (slot.ref.skill) {
-    case 'flag': return FLAG_LADDER[flagStep].ex
-    case 'flagLight': return FLAG_LADDER[Math.max(0, flagStep - 1)].ex
-    case 'support': return plancheStep >= 4 ? 'rto_support' : 'support'
-    case 'planche': {
-      // Support holds have their own slot, so this slot keeps the last real planche position.
-      if (plancheStep <= 1) return 'planche_lean'
-      if (plancheStep === 4) return 'adv_tuck'
-      return PLANCHE_LADDER[plancheStep].ex
-    }
+export const stepIndex = (track: TrackId, ex: string) => Math.max(0, TRACKS[track].steps.findIndex((x) => x.ex === ex))
+export const currentStep = (state: AppState, track: TrackId): Step => TRACKS[track].steps[stepIndex(track, state.levels[track])]
+
+/** The exercise a slot shows today, and its rep or second range. */
+export function resolveSlot(slot: Slot, levels: AppState['levels']): { ex: string; min: number; max: number } {
+  const own = { min: slot.min, max: slot.max }
+  if ('ex' in slot.ref) return { ex: slot.ref.ex, ...own }
+  if ('supportHold' in slot.ref) {
+    const ex = stepIndex('planche', levels.planche) >= stepIndex('planche', 'rto_support') ? 'rto_support' : 'support'
+    return { ex, ...own }
   }
+  const { track, light } = slot.ref
+  let steps = TRACKS[track].steps
+  let at = stepIndex(track, levels[track])
+  if (track === 'planche') {
+    // Support holds have their own slot, so these slots show the nearest real planche position.
+    const upTo = steps.slice(0, at + 1).filter((x) => !x.support)
+    steps = steps.filter((x) => !x.support)
+    at = upTo.length - 1
+  }
+  const step = steps[light ? Math.max(0, at - 1) : at]
+  return { ex: step.ex, min: step.min ?? slot.min, max: step.max ?? slot.max }
 }
 
 /** History of one slot + exercise, newest first. */
@@ -52,6 +61,9 @@ export function history(sessions: Session[], slot: string, ex: string): { sessio
     .sort((a, b) => (a.date + a.id < b.date + b.id ? 1 : -1))
     .flatMap((session) => session.entries.filter((e) => e.slot === slot && e.ex === ex && e.sets.length).map((entry) => ({ session, entry })))
 }
+
+/** Exercises where you can write added weight. */
+export const LOADABLE = new Set(['weighted_pullup', 'weighted_dips', 'bulgarian', 'sl_rdl', 'chinup', 'dips_pause', 'calf_raise'])
 
 export type AdviceKind = 'start' | 'add' | 'harder' | 'easier' | 'hold' | 'pain' | 'deload'
 export interface Advice { kind: AdviceKind; text: string; target: number }
@@ -62,8 +74,14 @@ export function advise(sessions: Session[], slot: Slot, ex: string, kind: PhaseK
   const hist = history(sessions, slot.key, ex)
   const last = hist[0]
   const u = unitOf(ex)
-  if (!last) return { kind: 'start', target: slot.min, text: `Πρώτη φορά: ξεκίνα με στόχο ${slot.min} ${u}. Μετράει να γίνονται σωστά.` }
+  if (!last) {
+    // The same exercise may have been trained in another slot, for example before a stage change.
+    const other = [...sessions].sort((a, b) => (a.date + a.id < b.date + b.id ? 1 : -1)).flatMap((s) => s.entries).find((e) => e.ex === ex && e.sets.length)
+    if (other) return { kind: 'start', target: slot.min, text: `Νέα θέση στο πρόγραμμα. Την τελευταία φορά σε αυτή την άσκηση έκανες ${other.sets.map((x) => x.value).join(', ')}${other.kg ? ` με ${other.kg} κιλά` : ''}. Σήμερα ξεκίνα με στόχο ${slot.min} ${u}.` }
+    return { kind: 'start', target: slot.min, text: `Πρώτη φορά: ξεκίνα με στόχο ${slot.min} ${u}. Μετράει να γίνονται σωστά.` }
+  }
   const values = last.entry.sets.map((x) => x.value)
+  const withKg = last.entry.kg ? ` με ${last.entry.kg} κιλά` : ''
   const worst = Math.min(...values)
   if (last.entry.pain >= 4) return { kind: 'pain', target: slot.min, text: 'Την τελευταία φορά σε πόνεσε. Μην τη δυσκολέψεις: κάνε την ευκολότερη εκδοχή ή άφησέ την. Αν ο πόνος επιμένει, δες γιατρό ή φυσικοθεραπευτή.' }
   if (kind === 'deload' || kind === 'test') return { kind: 'deload', target: slot.min, text: 'Ελαφριά εβδομάδα: άνετα σετ, χωρίς ρεκόρ.' }
@@ -72,7 +90,12 @@ export function advise(sessions: Session[], slot: Slot, ex: string, kind: PhaseK
   const full = last.entry.sets.length >= slot.sets * sides
   const rirOk = slot.rir === undefined || (last.entry.rir ?? 0) >= slot.rir
   if (full && worst >= slot.max && rirOk) {
-    return { kind: 'harder', target: slot.min, text: `Μπράβο, όλα τα σετ έφτασαν τα ${slot.max} ${u}.${EX[ex].harder ? ` Κάνε τη λίγο πιο δύσκολη: ${EX[ex].harder}` : ' Κάνε τη λίγο πιο δύσκολη.'} Ξεκίνα πάλι από ${slot.min}.` }
+    const inLadder = typeof slot.ref === 'object' && ('track' in slot.ref || 'supportHold' in slot.ref)
+    const how = 'track' in slot.ref && slot.ref.light ? 'Αυτή είναι η ελαφριά μέρα: κράτα την ίδια άσκηση, με καθαρή τεχνική.'
+      : LOADABLE.has(ex) ? `Πρόσθεσε 1 με 2,5 κιλά και ξεκίνα πάλι από ${slot.min}.`
+      : inLadder ? 'Κοίτα την πρόταση για το επόμενο σκαλί στην αρχική σελίδα. Ως τότε κράτα καθαρή τεχνική.'
+      : `${EX[ex].harder ? `Κάνε τη λίγο πιο δύσκολη: ${EX[ex].harder}` : 'Κάνε τη λίγο πιο δύσκολη, με πιο αργή κάθοδο ή παύση.'} Ξεκίνα πάλι από ${slot.min}.`
+    return { kind: 'harder', target: 'track' in slot.ref && slot.ref.light ? slot.max : slot.min, text: `Μπράβο, όλα τα σετ έφτασαν τα ${slot.max} ${u}. ${how}` }
   }
   const prev = hist[1]
   if (worst < slot.min && prev && Math.min(...prev.entry.sets.map((x) => x.value)) < slot.min) {
@@ -80,18 +103,19 @@ export function advise(sessions: Session[], slot: Slot, ex: string, kind: PhaseK
   }
   if (worst >= slot.max) return { kind: 'hold', target: slot.max, text: `Μείνε στα ${slot.max} ${u}, ώσπου να βγαίνουν όλα τα σετ με λίγη δύναμη να περισσεύει.` }
   const target = Math.min(slot.max, Math.max(slot.min, worst + 1))
-  return { kind: 'add', target, text: `Την τελευταία φορά έκανες ${values.join(', ')}. Σήμερα στόχευσε ${target} ${u} σε κάθε σετ.` }
+  return { kind: 'add', target, text: `Την τελευταία φορά έκανες ${values.join(', ')}${withKg}. Σήμερα στόχευσε ${target} ${u} σε κάθε σετ.` }
 }
 
 /** Has the current ladder step been passed in any single session without pain above 3? */
-export function stepPassed(sessions: Session[], step: LadderStep): boolean {
+export function stepPassed(sessions: Session[], step: Step): boolean {
   const perSide = !!EX[step.ex].perSide
+  const needSets = step.passSets ?? 3, needSec = step.passSec ?? 0
   return sessions.some((s) => {
     const entries = s.entries.filter((e) => e.ex === step.ex)
     if (entries.some((e) => e.pain > 3)) return false
-    const sets = entries.flatMap((e) => e.sets).filter((x) => x.value >= step.passSec)
-    if (!perSide) return sets.length >= step.passSets
-    return (['L', 'R'] as const).every((side) => sets.filter((x) => x.side === side).length >= step.passSets)
+    const sets = entries.flatMap((e) => e.sets).filter((x) => x.value >= needSec)
+    if (!perSide) return sets.length >= needSets
+    return (['L', 'R'] as const).every((side) => sets.filter((x) => x.side === side).length >= needSets)
   })
 }
 
@@ -132,18 +156,19 @@ export function briefing(state: AppState, today: string): string[] {
   if (gap === 0) out.push('Έκανες ήδη προπόνηση σήμερα. Καλύτερα να ξεκουραστείς.')
   const painful = [...state.sessions].sort((a, b) => b.date.localeCompare(a.date)).slice(0, 2).flatMap((s) => s.entries).filter((e) => e.pain >= 4)
   if (painful.length) out.push(`Πρόσφατα σε πόνεσε σε: ${[...new Set(painful.map((e) => EX[e.ex].name))].join(', ')}.`)
-  if (stepPassed(state.sessions, FLAG_LADDER[state.flagStep]) && state.flagStep < FLAG_LADDER.length - 1) out.push('Πέτυχες τον στόχο του σκαλιού σου στο flag. Δες την καρτέλα Πορεία.')
-  if (stepPassed(state.sessions, PLANCHE_LADDER[state.plancheStep]) && state.plancheStep < PLANCHE_LADDER.length - 1) out.push('Πέτυχες τον στόχο του σκαλιού σου προς maltese. Δες την καρτέλα Πορεία.')
   return out
 }
 
 /** Flat list of every set to perform, used by the guided workout. */
 export interface PlanItem { slot: Slot; ex: string; sets: { n: number; side?: 'L' | 'R' }[] }
-export function buildPlan(state: AppState, day: DayKey, week: number): PlanItem[] {
+export function buildPlan(state: AppState, day: DayKey, week: number, program: StageId = state.program, started: Draft['entries'] = {}): PlanItem[] {
   const { kind } = phaseOf(week)
   const sides: ('L' | 'R')[] = state.weakSide === 'L' ? ['L', 'R'] : ['R', 'L']
-  return DAYS[day].slots.map((slot) => {
-    const ex = resolveSlot(slot, state.flagStep, state.plancheStep)
+  return STAGES[program].days[day].slots.map((base) => {
+    const found = resolveSlot(base, state.levels)
+    // An exercise with logged sets stays as it was, even if your step changed in the meantime.
+    const ex = started[base.key]?.ex ?? found.ex
+    const slot = { ...base, min: found.min, max: found.max }
     const n = plannedSets(slot, kind)
     const sets = Array.from({ length: n }, (_, i) => i + 1).flatMap((k) => (EX[ex].perSide ? sides.map((side) => ({ n: k, side })) : [{ n: k }]))
     return { slot, ex, sets }

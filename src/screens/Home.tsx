@@ -1,6 +1,8 @@
 import { useState } from 'react'
 import { EX } from '../data/exercises'
-import { DAYS, DAY_ORDER, FLAG_LADDER, PLANCHE_LADDER, type DayKey } from '../data/program'
+import { DAY_ORDER, STAGES, type DayKey, type StageId } from '../data/program'
+import { stageChecks } from '../logic/ladder'
+import { Suggestions } from '../ui/Suggestions'
 import { CYCLE, briefing, buildPlan, estimateMinutes, nextDay, phaseOf, weekOf } from '../logic/coach'
 import { newDraft } from '../logic/flow'
 import { isoDate } from '../logic/state'
@@ -8,7 +10,7 @@ import { unlockAudio } from '../ui/timer'
 import { useStore } from '../ui/store'
 import { doseText, nickOf } from '../ui/parts'
 
-export function Home({ startWorkout, openGuide, openSettings }: { startWorkout: () => void; openGuide: () => void; openSettings: () => void }) {
+export function Home({ startWorkout, openGuide, openSettings, openStages }: { startWorkout: () => void; openGuide: () => void; openSettings: () => void; openStages: () => void }) {
   const { state, update, openEx } = useStore()
   const today = isoDate()
   const { week } = weekOf(state.startDate, today)
@@ -17,8 +19,12 @@ export function Home({ startWorkout, openGuide, openSettings }: { startWorkout: 
   const [picked, setPicked] = useState<DayKey | null>(null)
   const draft = state.draft
   const key = draft?.day ?? picked ?? suggested
-  const day = DAYS[key]
-  const plan = buildPlan(state, key, draft?.week ?? week)
+  const program = draft ? draft.program ?? 1 : state.program
+  const days = STAGES[program].days
+  const day = days[key]
+  const plan = buildPlan(state, key, draft?.week ?? week, program, draft?.entries)
+  const nextStage = state.program < 3 ? ((state.program + 1) as StageId & (2 | 3)) : null
+  const stageReady = !draft && nextStage !== null && stageChecks(state, nextStage).every((c) => c.ok)
   const notes = briefing(state, today)
 
   return (
@@ -28,7 +34,10 @@ export function Home({ startWorkout, openGuide, openSettings }: { startWorkout: 
         <button className="btn quiet small" onClick={openSettings}>Ρυθμίσεις</button>
       </div>
       <p className="week"><b>Εβδομάδα {week} από {CYCLE}. {phase.label}.</b> {phase.advice}</p>
+      <p className="muted">Στάδιο {state.program} από 3: {STAGES[state.program].title}. <button className="link" onClick={openStages}>Δες τον δρόμο μπροστά</button></p>
       {notes.map((n) => <p key={n} className="note">{n}</p>)}
+      <Suggestions />
+      {stageReady && <button className="banner" onClick={openStages}><b>Καλύπτεις τα κριτήρια για το στάδιο {nextStage}</b><span>Δες τι αλλάζει και αποφάσισε αν θα περάσεις.</span></button>}
       {!state.sessions.length && !draft && (
         <button className="banner" onClick={openGuide}><b>Πρώτη φορά; Διάβασε από πού ξεκινάς</b><span>Λίγα λεπτά διάβασμα για να καταλάβεις τι κάνεις και γιατί.</span></button>
       )}
@@ -53,15 +62,15 @@ export function Home({ startWorkout, openGuide, openSettings }: { startWorkout: 
 
       {!draft && (
         <details className="more"><summary>Θέλω άλλη προπόνηση</summary><div className="choices">
-          {DAY_ORDER.map((k) => <button key={k} className={k === key ? 'choice on' : 'choice'} aria-pressed={k === key} onClick={() => setPicked(k)}>{DAYS[k].title}<small>{DAYS[k].weekday}{k === suggested ? ', η επόμενη στη σειρά' : ''}</small></button>)}
+          {DAY_ORDER.map((k) => <button key={k} className={k === key ? 'choice on' : 'choice'} aria-pressed={k === key} onClick={() => setPicked(k)}>{days[k].title}<small>{days[k].weekday}{k === suggested ? ', η επόμενη στη σειρά' : ''}</small></button>)}
         </div></details>
       )}
-      <p className="muted">Τα σκαλιά σου τώρα: <button className="link" onClick={() => openEx(FLAG_LADDER[state.flagStep].ex)}>{EX[FLAG_LADDER[state.flagStep].ex].name}</button> και <button className="link" onClick={() => openEx(PLANCHE_LADDER[state.plancheStep].ex)}>{EX[PLANCHE_LADDER[state.plancheStep].ex].name}</button>.</p>
+      <p className="muted">Τα σκαλιά σου στα skills: <button className="link" onClick={() => openEx(state.levels.flag)}>{EX[state.levels.flag].name}</button> και <button className="link" onClick={() => openEx(state.levels.planche)}>{EX[state.levels.planche].name}</button>.</p>
 
       <div className="dock">
         <button className="btn main" onClick={() => {
           unlockAudio()
-          if (!draft) update((s) => ({ ...s, draft: newDraft(key, today, week) }))
+          if (!draft) update((s) => ({ ...s, draft: newDraft(key, today, week, s.program) }))
           startWorkout()
         }}>{draft ? 'Συνέχισε την προπόνηση' : 'Ξεκίνα την προπόνηση'}</button>
       </div>

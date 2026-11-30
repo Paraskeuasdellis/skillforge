@@ -1,8 +1,8 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { EX } from '../data/exercises'
 import { PLAIN } from '../data/plain'
-import { WARMUP } from '../data/program'
-import { advise, buildPlan, phaseOf, targetRir, type PlanItem } from '../logic/coach'
+import { TRACKS, WARMUP } from '../data/program'
+import { LOADABLE, advise, buildPlan, history, phaseOf, stepIndex, targetRir, type PlanItem } from '../logic/coach'
 import { entryOf, logSet, openExercise, resumeExercise, undoSet } from '../logic/flow'
 import type { Draft, EntryLog } from '../logic/state'
 import { useStore } from '../ui/store'
@@ -20,7 +20,7 @@ export function Workout({ onExit }: { onExit: () => void }) {
   const { state, update } = useStore()
   const draft = state.draft
   useWakeLock()
-  const plan = useMemo(() => (draft ? buildPlan(state, draft.day, draft.week) : []), [state.flagStep, state.plancheStep, state.weakSide, draft?.day, draft?.week])
+  const plan = draft ? buildPlan(state, draft.day, draft.week, draft.program ?? 1, draft.entries) : []
   // Every new screen starts at the top.
   useEffect(() => { scrollTo(0, 0) }, [draft?.stage, draft?.pos, draft?.warm])
   if (!draft) return null
@@ -39,7 +39,7 @@ export function Workout({ onExit }: { onExit: () => void }) {
       </header>
       {draft.stage === 'warm' && <Warm draft={draft} setDraft={setDraft} count={plan.length} />}
       {draft.stage === 'intro' && <Intro key={item.slot.key} item={item} draft={draft} setDraft={setDraft} count={plan.length} />}
-      {draft.stage === 'set' && <DoSet key={item.slot.key + entryOf(draft, item).sets.length} item={item} draft={draft} setDraft={setDraft} count={plan.length} />}
+      {draft.stage === 'set' && <DoSet key={item.slot.key + '-' + entryOf(draft, item).sets.length} item={item} draft={draft} setDraft={setDraft} count={plan.length} />}
       {draft.stage === 'rest' && <Rest item={item} draft={draft} setDraft={setDraft} />}
       {draft.stage === 'feedback' && <Feedback key={item.slot.key} item={item} draft={draft} setDraft={setDraft} count={plan.length} />}
       {draft.stage === 'summary' && <Summary plan={plan} draft={draft} setDraft={setDraft} onExit={onExit} />}
@@ -80,6 +80,7 @@ function Intro({ item, draft, setDraft, count }: StepProps) {
   return (
     <>
       <h1>{info.name}</h1>
+      {'track' in slot.ref && <p className="count">{TRACKS[slot.ref.track].title}: {slot.ref.light ? 'ελαφριά μέρα, πιο εύκολο σκαλί' : `σκαλί ${stepIndex(slot.ref.track, ex) + 1} από ${TRACKS[slot.ref.track].steps.length}`}</p>}
       <p className="lead">{PLAIN[ex].what}</p>
       <div className="dose">
         <b>{doseText(slot, ex, sets.length)}</b>
@@ -96,6 +97,26 @@ function Intro({ item, draft, setDraft, count }: StepProps) {
         </div>
       </div>
     </>
+  )
+}
+
+/** Added weight for this exercise today. Starts from what you used last time. */
+function WeightField({ item, draft, setDraft }: Omit<StepProps, 'count'>) {
+  const { state } = useStore()
+  const entry = entryOf(draft, item)
+  const last = history(state.sessions, item.slot.key, item.ex)[0]?.entry.kg
+  const [text, setText] = useState(String(entry.kg ?? last ?? ''))
+  const save = (kg: number | undefined) => setDraft((d) => ({ ...d, entries: { ...d.entries, [item.slot.key]: { ...entryOf(d, item), kg } } }))
+  // Keep last time's weight on the record even if you do not touch the field.
+  useEffect(() => { if (entry.kg === undefined && !entry.sets.length && last) save(last) }, [])
+  return (
+    <label className="field">Επιπλέον κιλά (κενό αν δεν έχεις βάλει)
+      <input inputMode="decimal" value={text} onChange={(e) => {
+        const next = e.target.value.replace(',', '.').replace(/[^\d.]/g, '')
+        setText(next)
+        save(Number(next) > 0 ? Number(next) : undefined)
+      }} />
+    </label>
   )
 }
 
@@ -181,6 +202,7 @@ function DoSet({ item, draft, setDraft }: StepProps) {
       <h1>{info.name}</h1>
       {next.side && <p className="side">{sideName(next.side)}</p>}
       <button className="btn quiet wide" onClick={() => openEx(ex)}>Δες ξανά πώς γίνεται</button>
+      {LOADABLE.has(ex) && <WeightField item={item} draft={draft} setDraft={setDraft} />}
       {info.metric === 'hold' ? (
         <HoldTimer min={slot.min} max={slot.max} sound={state.sound} onDone={log} />
       ) : (
@@ -284,7 +306,7 @@ function Summary({ plan, draft, setDraft, onExit }: { plan: PlanItem[]; draft: D
       </ol>
       <div className="actions">
         <button className="btn main" disabled={!total} onClick={() => {
-          update((s) => ({ ...s, draft: null, sessions: [...s.sessions, { id: String(Date.now()), date: draft.date, day: draft.day, week: draft.week, entries }] }))
+          update((s) => ({ ...s, draft: null, sessions: [...s.sessions, { id: String(Date.now()), date: draft.date, day: draft.day, week: draft.week, program: draft.program ?? 1, entries }] }))
           onExit()
         }}>Αποθήκευση προπόνησης</button>
         <button className="btn quiet" onClick={() => { if (confirm('Να σβηστεί αυτή η προπόνηση χωρίς αποθήκευση;')) { update((s) => ({ ...s, draft: null })); onExit() } }}>Σβήσιμο χωρίς αποθήκευση</button>
