@@ -32,7 +32,7 @@ export function Player({ id, title }: { id: string; title: string }) {
           </button>
         )}
       </div>
-      <figcaption>{title} · <a href={`https://www.youtube.com/watch?v=${id}`} target="_blank" rel="noreferrer">Άνοιγμα στο YouTube</a></figcaption>
+      <figcaption>{title}. <a href={`https://www.youtube.com/watch?v=${id}`} target="_blank" rel="noreferrer">Άνοιγμα στο YouTube</a></figcaption>
     </figure>
   )
 }
@@ -50,9 +50,10 @@ export function ExerciseVideos({ ex }: { ex: Exercise }) {
     <section>
       {current ? <Player key={current.id} id={current.id} title={current.title} /> : <p className="muted">Δεν έχω διαλέξει ακόμα βίντεο γι’ αυτή την άσκηση. Βρες ένα από την αναζήτηση και βάλε τον σύνδεσμο πιο κάτω.</p>}
       {list.length > 1 && <div className="chips">{list.map((v, i) => <button key={v.id} className={i === pick ? 'chip on' : 'chip'} onClick={() => setPick(i)}>Βίντεο {i + 1}</button>)}</div>}
-      <a className="btn ghost" href={search} target="_blank" rel="noreferrer">Αναζήτηση στο YouTube</a>
-      <details>
-        <summary>Βάλε δικό σου βίντεο</summary>
+      <details className="more">
+        <summary>Δεν σε βοηθά το βίντεο;</summary>
+        <a className="btn quiet" href={search} target="_blank" rel="noreferrer">Αναζήτηση άλλου στο YouTube</a>
+        <p className="muted">Αν βρεις καλύτερο, βάλε εδώ τον σύνδεσμο και θα εμφανίζεται πρώτο.</p>
         <div className="row">
           <input value={link} onChange={(e) => setLink(e.target.value)} placeholder="Σύνδεσμος YouTube" inputMode="url" />
           <button className="btn" onClick={() => {
@@ -62,7 +63,7 @@ export function ExerciseVideos({ ex }: { ex: Exercise }) {
           }}>Αποθήκευση</button>
         </div>
         {error && <p className="bad">{error}</p>}
-        {own && <button className="btn ghost" onClick={() => update((s) => { const o = { ...s.videoOverrides }; delete o[ex.id]; return { ...s, videoOverrides: o } })}>Αφαίρεση του δικού μου</button>}
+        {own && <button className="btn quiet" onClick={() => update((s) => { const o = { ...s.videoOverrides }; delete o[ex.id]; return { ...s, videoOverrides: o } })}>Αφαίρεση του δικού μου</button>}
       </details>
     </section>
   )

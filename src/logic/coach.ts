@@ -14,10 +14,10 @@ export function weekOf(startDate: string, date: string): { week: number; cycle: 
 }
 
 export function phaseOf(week: number): Phase {
-  if (week <= 2) return { kind: 'intro', label: 'Προσαρμογή', advice: '1 σετ λιγότερο, σταμάτα 3 επαναλήψεις πριν την αποτυχία.' }
-  if (week === 7) return { kind: 'deload', label: 'Αποφόρτιση', advice: 'Περίπου τα μισά σετ, πολύ άνετα. Δεν ανεβάζεις τίποτα.' }
-  if (week === 13) return { kind: 'test', label: 'Αποφόρτιση και τεστ', advice: 'Ελαφριές μέρες και μετά τεστ σε 2 ξεχωριστές μέρες.' }
-  return { kind: 'build', label: 'Χτίσιμο', advice: 'Πλήρες πρόγραμμα. Στόχος μία επανάληψη ή 1–2 δευτερόλεπτα παραπάνω.' }
+  if (week <= 2) return { kind: 'intro', label: 'Εβδομάδα γνωριμίας', advice: 'Λιγότερα σετ και άνετα. Τώρα μαθαίνεις τις κινήσεις.' }
+  if (week === 7) return { kind: 'deload', label: 'Ελαφριά εβδομάδα', advice: 'Περίπου τα μισά σετ, για να ξεκουραστεί το σώμα.' }
+  if (week === 13) return { kind: 'test', label: 'Ελαφριά εβδομάδα και τεστ', advice: 'Ελαφριές προπονήσεις και μετά τεστ σε 2 ξεχωριστές μέρες.' }
+  return { kind: 'build', label: 'Κανονική εβδομάδα', advice: 'Όλο το πρόγραμμα. Προσπάθησε για λίγο καλύτερα από την προηγούμενη φορά.' }
 }
 
 export function plannedSets(slot: Slot, kind: PhaseKind): number {
@@ -56,31 +56,31 @@ export function history(sessions: Session[], slot: string, ex: string): { sessio
 export type AdviceKind = 'start' | 'add' | 'harder' | 'easier' | 'hold' | 'pain' | 'deload'
 export interface Advice { kind: AdviceKind; text: string; target: number }
 
-const unitOf = (ex: string) => (EX[ex].metric === 'hold' ? 'δλ.' : 'επαν.')
+const unitOf = (ex: string) => (EX[ex].metric === 'hold' ? 'δευτερόλεπτα' : 'επαναλήψεις')
 
 export function advise(sessions: Session[], slot: Slot, ex: string, kind: PhaseKind): Advice {
   const hist = history(sessions, slot.key, ex)
   const last = hist[0]
   const u = unitOf(ex)
-  if (!last) return { kind: 'start', target: slot.min, text: `Πρώτη φορά: στόχος ${slot.min} ${u} με καθαρή τεχνική.` }
+  if (!last) return { kind: 'start', target: slot.min, text: `Πρώτη φορά: ξεκίνα με στόχο ${slot.min} ${u}. Μετράει να γίνονται σωστά.` }
   const values = last.entry.sets.map((x) => x.value)
   const worst = Math.min(...values)
-  if (last.entry.pain >= 4) return { kind: 'pain', target: slot.min, text: `Την τελευταία φορά ο πόνος ήταν ${last.entry.pain}/10. Μην δυσκολέψεις. Κάν’ την ευκολότερη ή παράλειψέ την. Αν επιμένει, δες γιατρό ή φυσικοθεραπευτή.` }
-  if (kind === 'deload' || kind === 'test') return { kind: 'deload', target: slot.min, text: 'Εβδομάδα αποφόρτισης: άνετα σετ, χωρίς ρεκόρ.' }
+  if (last.entry.pain >= 4) return { kind: 'pain', target: slot.min, text: 'Την τελευταία φορά σε πόνεσε. Μην τη δυσκολέψεις: κάνε την ευκολότερη εκδοχή ή άφησέ την. Αν ο πόνος επιμένει, δες γιατρό ή φυσικοθεραπευτή.' }
+  if (kind === 'deload' || kind === 'test') return { kind: 'deload', target: slot.min, text: 'Ελαφριά εβδομάδα: άνετα σετ, χωρίς ρεκόρ.' }
   // Only a full-volume session can prove that you are ready to progress.
   const sides = EX[ex].perSide ? 2 : 1
   const full = last.entry.sets.length >= slot.sets * sides
   const rirOk = slot.rir === undefined || (last.entry.rir ?? 0) >= slot.rir
   if (full && worst >= slot.max && rirOk) {
-    return { kind: 'harder', target: slot.min, text: `Όλα τα σετ έφτασαν ${slot.max} ${u}. Δυσκόλεψε την άσκηση${EX[ex].harder ? ` (${EX[ex].harder})` : ''} και ξεκίνα πάλι από ${slot.min}.` }
+    return { kind: 'harder', target: slot.min, text: `Μπράβο, όλα τα σετ έφτασαν τα ${slot.max} ${u}.${EX[ex].harder ? ` Κάνε τη λίγο πιο δύσκολη: ${EX[ex].harder}` : ' Κάνε τη λίγο πιο δύσκολη.'} Ξεκίνα πάλι από ${slot.min}.` }
   }
   const prev = hist[1]
   if (worst < slot.min && prev && Math.min(...prev.entry.sets.map((x) => x.value)) < slot.min) {
-    return { kind: 'easier', target: slot.min, text: `Δύο φορές κάτω από ${slot.min} ${u}. Πήγαινε σε ευκολότερη εκδοχή${EX[ex].easier ? ` (${EX[ex].easier})` : ''}.` }
+    return { kind: 'easier', target: slot.min, text: `Δύο φορές δεν έφτασες τα ${slot.min} ${u}. Είναι εντάξει. Κάνε μια πιο εύκολη εκδοχή.${EX[ex].easier ? ` ${EX[ex].easier}` : ''}` }
   }
-  if (worst >= slot.max) return { kind: 'hold', target: slot.max, text: `Κράτα ${slot.max} ${u} και βγάλε όλα τα σετ με το σωστό περιθώριο.` }
+  if (worst >= slot.max) return { kind: 'hold', target: slot.max, text: `Μείνε στα ${slot.max} ${u}, ώσπου να βγαίνουν όλα τα σετ με λίγη δύναμη να περισσεύει.` }
   const target = Math.min(slot.max, Math.max(slot.min, worst + 1))
-  return { kind: 'add', target, text: `Τελευταία φορά: ${values.join(', ')}. Στόχος σήμερα: ${target} ${u} σε κάθε σετ.` }
+  return { kind: 'add', target, text: `Την τελευταία φορά έκανες ${values.join(', ')}. Σήμερα στόχευσε ${target} ${u} σε κάθε σετ.` }
 }
 
 /** Has the current ladder step been passed in any single session without pain above 3? */
@@ -107,7 +107,7 @@ export function flagGate(state: AppState) {
   return [
     { label: '10 έλξεις', have: latest('pullups'), need: 10 },
     { label: '15 βυθίσεις', have: latest('dips'), need: 15 },
-    { label: '45 δλ. πλάγια σανίδα', have: latest('sidePlank'), need: 45 },
+    { label: '45 δευτερόλεπτα πλάγια σανίδα', have: latest('sidePlank'), need: 45 },
   ].map((g) => ({ ...g, ok: (g.have ?? 0) >= g.need }))
 }
 
@@ -127,14 +127,13 @@ export function daysSince(sessions: Session[], today: string): number | null {
 export function briefing(state: AppState, today: string): string[] {
   const out: string[] = []
   const gap = daysSince(state.sessions, today)
-  if (gap !== null && gap >= 14) out.push(`Πέρασαν ${gap} μέρες. Ξαναρχίζεις με 1 σετ λιγότερο και χωρίς να κυνηγήσεις τα παλιά νούμερα.`)
+  if (gap !== null && gap >= 14) out.push(`Πέρασαν ${gap} μέρες. Σήμερα κάνε ένα σετ λιγότερο και μην κυνηγήσεις τα παλιά νούμερα.`)
   else if (gap !== null && gap >= 5) out.push(`Πέρασαν ${gap} μέρες. Συνέχισε με την επόμενη προπόνηση στη σειρά, χωρίς να στριμώξεις δύο μαζί.`)
-  if (gap === 0) out.push('Έκανες ήδη προπόνηση σήμερα. Η ξεκούραση είναι μέρος του προγράμματος.')
-  if (!state.tests.length) out.push('Κάνε πρώτα ένα τεστ ξεκούραστος (καρτέλα Πρόοδος). Τα αρχικά σου νούμερα βγήκαν με κούραση.')
+  if (gap === 0) out.push('Έκανες ήδη προπόνηση σήμερα. Καλύτερα να ξεκουραστείς.')
   const painful = [...state.sessions].sort((a, b) => b.date.localeCompare(a.date)).slice(0, 2).flatMap((s) => s.entries).filter((e) => e.pain >= 4)
-  if (painful.length) out.push(`Πρόσφατος πόνος 4+ σε: ${[...new Set(painful.map((e) => EX[e.ex].name))].join(', ')}.`)
-  if (stepPassed(state.sessions, FLAG_LADDER[state.flagStep]) && state.flagStep < FLAG_LADDER.length - 1) out.push('Πέρασες το κριτήριο του τωρινού βήματος flag. Δες την καρτέλα Skills.')
-  if (stepPassed(state.sessions, PLANCHE_LADDER[state.plancheStep]) && state.plancheStep < PLANCHE_LADDER.length - 1) out.push('Πέρασες το κριτήριο του τωρινού βήματος προς maltese. Δες την καρτέλα Skills.')
+  if (painful.length) out.push(`Πρόσφατα σε πόνεσε σε: ${[...new Set(painful.map((e) => EX[e.ex].name))].join(', ')}.`)
+  if (stepPassed(state.sessions, FLAG_LADDER[state.flagStep]) && state.flagStep < FLAG_LADDER.length - 1) out.push('Πέτυχες τον στόχο του σκαλιού σου στο flag. Δες την καρτέλα Πορεία.')
+  if (stepPassed(state.sessions, PLANCHE_LADDER[state.plancheStep]) && state.plancheStep < PLANCHE_LADDER.length - 1) out.push('Πέτυχες τον στόχο του σκαλιού σου προς maltese. Δες την καρτέλα Πορεία.')
   return out
 }
 
@@ -149,4 +148,10 @@ export function buildPlan(state: AppState, day: DayKey, week: number): PlanItem[
     const sets = Array.from({ length: n }, (_, i) => i + 1).flatMap((k) => (EX[ex].perSide ? sides.map((side) => ({ n: k, side })) : [{ n: k }]))
     return { slot, ex, sets }
   })
+}
+
+/** Rough duration in minutes: warm-up, about 40 seconds of work per set, plus the planned rest. */
+export function estimateMinutes(plan: PlanItem[]): number {
+  const seconds = plan.reduce((n, p) => n + p.sets.length * 40 + Math.max(0, p.sets.length - 1) * p.slot.rest + 60, 0)
+  return Math.round((12 + seconds / 60) / 5) * 5
 }

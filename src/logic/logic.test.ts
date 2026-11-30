@@ -1,4 +1,7 @@
 import { describe, expect, it } from 'vitest'
+import { PLAIN } from '../data/plain'
+import { TOPICS } from '../data/guide'
+import { entryOf, logSet, newDraft, openExercise, resumeExercise, undoSet } from './flow'
 import { DAYS, FLAG_LADDER, PLANCHE_LADDER, WARMUP } from '../data/program'
 import { EX, EXERCISES } from '../data/exercises'
 import { advise, buildPlan, flagGate, nextDay, phaseOf, plannedSets, resolveSlot, stepPassed, weekOf } from './coach'
@@ -90,5 +93,43 @@ describe('backup and export', () => {
   it('reads the common YouTube link shapes', () => {
     for (const u of ['https://www.youtube.com/watch?v=Jjr2oEfHG7c', 'https://youtu.be/Jjr2oEfHG7c?t=3', 'https://youtube.com/shorts/Jjr2oEfHG7c', 'https://m.youtube.com/watch?pp=1&v=Jjr2oEfHG7c']) expect(youtubeId(u)).toBe('Jjr2oEfHG7c')
     expect(youtubeId('https://example.com')).toBeNull()
+  })
+})
+describe('guided flow', () => {
+  const plan = buildPlan(initialState('2026-12-01'), 'A', 3)
+  const p = plan[1] // pull-ups, 4 sets
+  const base = () => openExercise(newDraft('A', '2026-12-01', 3), 1, plan.length)
+  it('goes intro, set, rest, and asks questions only after the last set', () => {
+    let d = resumeExercise(base(), p)
+    expect(d.stage).toBe('set')
+    d = logSet(d, p, 5, 1000)
+    expect(d.stage).toBe('rest')
+    expect(d.rest).toEqual({ until: 1000 + p.slot.rest * 1000, length: p.slot.rest })
+    for (let i = 1; i < p.sets.length; i++) d = logSet(d, p, 5, 2000)
+    expect(d.stage).toBe('feedback')
+    expect(entryOf(d, p).sets).toHaveLength(p.sets.length)
+    expect(logSet(d, p, 9, 3000).entries.A2.sets).toHaveLength(p.sets.length)
+  })
+  it('keeps the side of each set and can undo', () => {
+    const f = plan[0]
+    const d = logSet(newDraft('A', '2026-12-01', 3), f, 10, 0)
+    expect(entryOf(d, f).sets[0]).toEqual({ value: 10, side: 'L' })
+    expect(entryOf(undoSet(d, f), f).sets).toHaveLength(0)
+  })
+  it('ends in the summary after the last exercise', () => expect(openExercise(base(), plan.length, plan.length).stage).toBe('summary'))
+  it('drops a half-finished workout saved by version 1', () => {
+    const old = { ...initialState('2026-12-01'), draft: { day: 'A', date: '2026-12-01', week: 1, entries: {}, pos: 2, warm: [] } }
+    expect(parseBackup(JSON.stringify(old)).draft).toBeNull()
+  })
+})
+describe('beginner content', () => {
+  it('every exercise has a plain explanation', () => {
+    expect(Object.keys(PLAIN).sort()).toEqual(EXERCISES.map((e) => e.id).sort())
+    for (const v of Object.values(PLAIN)) for (const t of Object.values(v)) expect(t.length).toBeGreaterThan(5)
+  })
+  it('guide topics have unique ids and content', () => {
+    expect(new Set(TOPICS.map((t) => t.id)).size).toBe(TOPICS.length)
+    expect(TOPICS[0].id).toBe('start')
+    for (const t of TOPICS) expect(t.blocks.length).toBeGreaterThan(0)
   })
 })

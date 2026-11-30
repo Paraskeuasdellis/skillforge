@@ -4,7 +4,9 @@ export interface SetLog { value: number; side?: 'L' | 'R' }
 export interface EntryLog { slot: string; ex: string; sets: SetLog[]; rir?: number; pain: number; note?: string }
 export interface Session { id: string; date: string; day: DayKey; week: number; entries: EntryLog[] }
 export interface TestResult { date: string; pullups: number; dips: number; pushups: number; pike: number; sidePlank: number; hollow: number }
-export interface Draft { day: DayKey; date: string; week: number; entries: Record<string, EntryLog>; pos: number; warm: boolean[] }
+export type Stage = 'warm' | 'intro' | 'set' | 'rest' | 'feedback' | 'summary'
+/** A workout in progress. `pos` is the exercise index and `warm` the warm-up step. Saved after every tap. */
+export interface Draft { day: DayKey; date: string; week: number; entries: Record<string, EntryLog>; stage: Stage; pos: number; warm: number; rest?: { until: number; length: number } }
 
 export interface AppState {
   version: 1
@@ -17,6 +19,7 @@ export interface AppState {
   videoOverrides: Record<string, string>
   draft: Draft | null
   sound: boolean
+  onboarded: boolean
 }
 
 export function isoDate(d = new Date()): string {
@@ -25,7 +28,7 @@ export function isoDate(d = new Date()): string {
 }
 
 export function initialState(today = isoDate()): AppState {
-  return { version: 1, startDate: today, flagStep: 0, plancheStep: 0, weakSide: 'L', sessions: [], tests: [], videoOverrides: {}, draft: null, sound: true }
+  return { version: 1, startDate: today, flagStep: 0, plancheStep: 0, weakSide: 'L', sessions: [], tests: [], videoOverrides: {}, draft: null, sound: true, onboarded: false }
 }
 
 /** Your starting numbers. They were measured fatigued, inside one session, so the app asks for a fresh test. */
@@ -35,7 +38,10 @@ export function parseBackup(text: string): AppState {
   const data = JSON.parse(text)
   const ok = data && data.version === 1 && Array.isArray(data.sessions) && Array.isArray(data.tests) && typeof data.startDate === 'string'
   if (!ok) throw new Error('Το αρχείο δεν είναι αντίγραφο ασφαλείας αυτής της εφαρμογής.')
-  return { ...initialState(), ...data }
+  const next: AppState = { ...initialState(), ...data }
+  // A half-finished workout saved by version 1 has a different shape and cannot be resumed.
+  if (next.draft && !next.draft.stage) next.draft = null
+  return next
 }
 
 const KEY = 'skillforge-v1'

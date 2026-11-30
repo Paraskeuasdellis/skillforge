@@ -1,41 +1,69 @@
 import { useState } from 'react'
 import { EX } from '../data/exercises'
 import { DAYS, DAY_ORDER, FLAG_LADDER, PLANCHE_LADDER, type DayKey } from '../data/program'
-import { briefing, buildPlan, nextDay, phaseOf, weekOf } from '../logic/coach'
+import { CYCLE, briefing, buildPlan, estimateMinutes, nextDay, phaseOf, weekOf } from '../logic/coach'
+import { newDraft } from '../logic/flow'
 import { isoDate } from '../logic/state'
-import { useStore } from '../ui/store'
 import { unlockAudio } from '../ui/timer'
+import { useStore } from '../ui/store'
+import { doseText, nickOf } from '../ui/parts'
 
-export function Home({ startWorkout }: { startWorkout: () => void }) {
+export function Home({ startWorkout, openGuide, openSettings }: { startWorkout: () => void; openGuide: () => void; openSettings: () => void }) {
   const { state, update, openEx } = useStore()
   const today = isoDate()
-  const { week, cycle } = weekOf(state.startDate, today)
+  const { week } = weekOf(state.startDate, today)
   const phase = phaseOf(week)
   const suggested = nextDay(state.sessions)
-  const [day, setDay] = useState<DayKey>(suggested)
-  const plan = buildPlan(state, day, week)
+  const [picked, setPicked] = useState<DayKey | null>(null)
+  const draft = state.draft
+  const key = draft?.day ?? picked ?? suggested
+  const day = DAYS[key]
+  const plan = buildPlan(state, key, draft?.week ?? week)
+  const notes = briefing(state, today)
+
   return (
     <main>
-      <p className="eyebrow">Κύκλος {cycle} · Εβδομάδα {week} από 13 · {phase.label}</p>
-      <h1>Προπόνηση {day}</h1>
-      <p className="lead">{DAYS[day].title}</p>
-      <div className="weeks" aria-hidden="true">{Array.from({ length: 13 }, (_, i) => <i key={i} className={i + 1 < week ? 'past' : i + 1 === week ? 'now' : i === 6 || i === 12 ? 'dl' : ''} />)}</div>
-      <p className="muted">{phase.advice}</p>
-      <div className="chips">{DAY_ORDER.map((d) => <button key={d} className={d === day ? 'chip on' : 'chip'} onClick={() => setDay(d)}>{d}{d === suggested ? ' · επόμενη' : ''}</button>)}</div>
-      {state.draft
-        ? <button className="btn big" onClick={() => { unlockAudio(); startWorkout() }}>Συνέχισε την προπόνηση {state.draft.day}</button>
-        : <button className="btn big" onClick={() => { unlockAudio(); update((s) => ({ ...s, draft: { day, date: today, week, entries: {}, pos: 0, warm: [] } })); startWorkout() }}>Ξεκίνα προπόνηση</button>}
-      {briefing(state, today).map((m) => <p key={m} className="coach">{m}</p>)}
-      <h2>Τι περιλαμβάνει</h2>
-      {plan.map((p) => (
-        <button key={p.slot.key} className="card line" onClick={() => openEx(p.ex)}>
-          <b>{EX[p.ex].name}</b><span>{p.sets.length / (EX[p.ex].perSide ? 2 : 1)} × {p.slot.min === p.slot.max ? p.slot.min : `${p.slot.min}–${p.slot.max}`}{EX[p.ex].metric === 'hold' ? ' δλ.' : ''}{EX[p.ex].perSide ? ' ανά πλευρά' : ''}</span>
-        </button>
-      ))}
-      <h2>Οι στόχοι σου</h2>
-      <div className="goals">
-        <div className="card"><span className="muted">Flag, βήμα {state.flagStep + 1}/{FLAG_LADDER.length}</span><progress max={FLAG_LADDER.length} value={state.flagStep + 1} /></div>
-        <div className="card"><span className="muted">Maltese, βήμα {state.plancheStep + 1}/{PLANCHE_LADDER.length}</span><progress max={PLANCHE_LADDER.length} value={state.plancheStep + 1} /></div>
+      <div className="top">
+        <h1>Σήμερα</h1>
+        <button className="btn quiet small" onClick={openSettings}>Ρυθμίσεις</button>
+      </div>
+      <p className="week"><b>Εβδομάδα {week} από {CYCLE}. {phase.label}.</b> {phase.advice}</p>
+      {notes.map((n) => <p key={n} className="note">{n}</p>)}
+      {!state.sessions.length && !draft && (
+        <button className="banner" onClick={openGuide}><b>Πρώτη φορά; Διάβασε από πού ξεκινάς</b><span>Λίγα λεπτά διάβασμα για να καταλάβεις τι κάνεις και γιατί.</span></button>
+      )}
+
+      <section className="today">
+        <h2 className="day-title">{day.title}</h2>
+        <p>{day.why}</p>
+        <p className="muted">Περίπου {estimateMinutes(plan)} λεπτά. Χρειάζεσαι: {day.needs}.</p>
+        <ol className="plan">
+          {plan.map((p) => (
+            <li key={p.slot.key}>
+              <button onClick={() => openEx(p.ex)}>
+                <b>{EX[p.ex].name}</b>
+                <span>{nickOf(p.ex)}</span>
+                <em>{doseText(p.slot, p.ex, p.sets.length)}</em>
+              </button>
+            </li>
+          ))}
+        </ol>
+        <p className="muted">Πάτα μια άσκηση για να τη δεις πριν ξεκινήσεις.</p>
+      </section>
+
+      {!draft && (
+        <details className="more"><summary>Θέλω άλλη προπόνηση</summary><div className="choices">
+          {DAY_ORDER.map((k) => <button key={k} className={k === key ? 'choice on' : 'choice'} aria-pressed={k === key} onClick={() => setPicked(k)}>{DAYS[k].title}<small>{DAYS[k].weekday}{k === suggested ? ', η επόμενη στη σειρά' : ''}</small></button>)}
+        </div></details>
+      )}
+      <p className="muted">Τα σκαλιά σου τώρα: <button className="link" onClick={() => openEx(FLAG_LADDER[state.flagStep].ex)}>{EX[FLAG_LADDER[state.flagStep].ex].name}</button> και <button className="link" onClick={() => openEx(PLANCHE_LADDER[state.plancheStep].ex)}>{EX[PLANCHE_LADDER[state.plancheStep].ex].name}</button>.</p>
+
+      <div className="dock">
+        <button className="btn main" onClick={() => {
+          unlockAudio()
+          if (!draft) update((s) => ({ ...s, draft: newDraft(key, today, week) }))
+          startWorkout()
+        }}>{draft ? 'Συνέχισε την προπόνηση' : 'Ξεκίνα την προπόνηση'}</button>
       </div>
     </main>
   )

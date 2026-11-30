@@ -1,30 +1,41 @@
 import { useCallback, useState } from 'react'
-import { StoreProvider } from './ui/store'
+import { StoreProvider, useStore } from './ui/store'
 import { ExerciseSheet } from './ui/ExerciseSheet'
+import { Welcome } from './screens/Welcome'
 import { Home } from './screens/Home'
-import { Library } from './screens/Library'
-import { Skills } from './screens/Skills'
+import { Learn } from './screens/Learn'
 import { Progress } from './screens/Progress'
 import { Settings } from './screens/Settings'
 import { Workout } from './screens/Workout'
 
-const TABS = [['home', 'Σήμερα'], ['library', 'Ασκήσεις'], ['skills', 'Skills'], ['progress', 'Πρόοδος'], ['settings', 'Ρυθμίσεις']] as const
-type Tab = (typeof TABS)[number][0] | 'workout'
+const TABS = [['home', 'Σήμερα'], ['learn', 'Μάθε'], ['progress', 'Η πορεία μου']] as const
+type Screen = (typeof TABS)[number][0] | 'workout' | 'settings'
+
+function Screens() {
+  const { state } = useStore()
+  const [screen, setScreen] = useState<Screen>('home')
+  const [topic, setTopic] = useState<string | null>(null)
+  const go = (s: Screen) => { setScreen(s); scrollTo(0, 0) }
+  if (!state.onboarded) return <Welcome />
+  const bar = screen !== 'workout'
+  return (
+    <>
+      {screen === 'home' && <Home startWorkout={() => go('workout')} openGuide={() => { setTopic('start'); go('learn') }} openSettings={() => go('settings')} />}
+      {screen === 'learn' && <Learn topic={topic} setTopic={setTopic} />}
+      {screen === 'progress' && <Progress />}
+      {screen === 'settings' && <Settings onBack={() => go('home')} />}
+      {screen === 'workout' && <Workout onExit={() => go('home')} />}
+      {bar && <nav>{TABS.map(([k, n]) => <button key={k} className={screen === k ? 'on' : ''} aria-current={screen === k ? 'page' : undefined} onClick={() => { if (k === 'learn') setTopic(null); go(k) }}>{n}</button>)}</nav>}
+    </>
+  )
+}
 
 export default function App() {
-  const [tab, setTab] = useState<Tab>('home')
   const [sheet, setSheet] = useState<string | null>(null)
   const close = useCallback(() => setSheet(null), [])
-  const go = (t: Tab) => { setTab(t); scrollTo(0, 0) }
   return (
     <StoreProvider openEx={setSheet}>
-      {tab === 'home' && <Home startWorkout={() => go('workout')} />}
-      {tab === 'library' && <Library />}
-      {tab === 'skills' && <Skills />}
-      {tab === 'progress' && <Progress />}
-      {tab === 'settings' && <Settings />}
-      {tab === 'workout' && <Workout onExit={() => go('home')} />}
-      {tab !== 'workout' && <nav>{TABS.map(([k, n]) => <button key={k} className={tab === k ? 'on' : ''} aria-current={tab === k ? 'page' : undefined} onClick={() => go(k)}>{n}</button>)}</nav>}
+      <Screens />
       {sheet && <ExerciseSheet id={sheet} onClose={close} />}
     </StoreProvider>
   )

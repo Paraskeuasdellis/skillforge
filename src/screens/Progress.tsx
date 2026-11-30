@@ -3,8 +3,9 @@ import { EX } from '../data/exercises'
 import { DAYS } from '../data/program'
 import { BASELINE, isoDate, type TestResult } from '../logic/state'
 import { useStore } from '../ui/store'
+import { Skills } from './Skills'
 
-const FIELDS: [keyof Omit<TestResult, 'date'>, string][] = [['pullups', 'Μέγ. έλξεις'], ['dips', 'Μέγ. βυθίσεις'], ['pushups', 'Μέγ. κάμψεις'], ['pike', 'Μέγ. pike push-ups'], ['sidePlank', 'Πλάγια σανίδα (δλ., αδύναμη πλευρά)'], ['hollow', 'Hollow body (δλ.)']]
+const FIELDS: [keyof Omit<TestResult, 'date'>, string][] = [['pullups', 'Μέγ. έλξεις'], ['dips', 'Μέγ. βυθίσεις'], ['pushups', 'Μέγ. κάμψεις'], ['pike', 'Μέγ. pike push-ups'], ['sidePlank', 'Πλάγια σανίδα (δευτερόλεπτα, αδύναμη πλευρά)'], ['hollow', 'Hollow body (δευτερόλεπτα)']]
 
 function Chart({ points }: { points: { date: string; v: number }[] }) {
   if (points.length < 2) return <p className="muted">{points.length ? `Μία μέτρηση: ${points[0].v} (${points[0].date}). Το γράφημα εμφανίζεται από τη δεύτερη.` : 'Δεν υπάρχουν δεδομένα ακόμα.'}</p>
@@ -21,7 +22,7 @@ function Chart({ points }: { points: { date: string; v: number }[] }) {
   )
 }
 
-export function Progress() {
+function Records() {
   const { state, update } = useStore()
   const [form, setForm] = useState<Record<string, string>>({})
   const [metric, setMetric] = useState<keyof Omit<TestResult, 'date'>>('pullups')
@@ -32,17 +33,17 @@ export function Progress() {
   const exPoints = ex ? sorted.flatMap((s) => { const v = s.entries.filter((e) => e.ex === ex).flatMap((e) => e.sets.map((x) => x.value)); return v.length ? [{ date: s.date, v: Math.max(...v) }] : [] }) : []
   const testPoints = [...state.tests].sort((a, b) => a.date.localeCompare(b.date)).filter((t) => t[metric] > 0).map((t) => ({ date: t.date, v: t[metric] }))
   return (
-    <main>
-      <h1>Πρόοδος</h1>
-      <div className="goals"><div className="card stat"><b>{state.sessions.length}</b><span>προπονήσεις</span></div><div className="card stat"><b>{state.sessions.reduce((n, s) => n + s.entries.reduce((m, e) => m + e.sets.length, 0), 0)}</b><span>σετ συνολικά</span></div></div>
+    <>
+      <div className="goals"><div className="stat"><b>{state.sessions.length}</b><span>προπονήσεις</span></div><div className="stat"><b>{state.sessions.reduce((n, s) => n + s.entries.reduce((m, e) => m + e.sets.length, 0), 0)}</b><span>σετ συνολικά</span></div></div>
       <h2>Καλύτερο σετ ανά προπόνηση</h2>
       {ex && <select value={ex} onChange={(e) => setPicked(e.target.value)}>{ids.map((i) => <option key={i} value={i}>{EX[i].name}</option>)}</select>}
       <Chart points={exPoints} />
       <h2>Τεστ max</h2>
-      <p className="muted">Αφετηρία (με κούραση): έλξεις {BASELINE.pullups}, βυθίσεις {BASELINE.dips}, pike {BASELINE.pike}, κάμψεις {BASELINE.pushups}.</p>
+      <p>Τεστ σημαίνει: μετράς πόσες βγάζεις το πολύ, με σωστή τεχνική. Σε βοηθά να δεις αν βελτιώνεσαι.</p>
+      <p className="muted">Από πού ξεκίνησες (με κούραση): έλξεις {BASELINE.pullups}, βυθίσεις {BASELINE.dips}, pike {BASELINE.pike}, κάμψεις {BASELINE.pushups}.</p>
       <select value={metric} onChange={(e) => setMetric(e.target.value as typeof metric)}>{FIELDS.map(([k, n]) => <option key={k} value={k}>{n}</option>)}</select>
       <Chart points={testPoints} />
-      <details className="card"><summary>Νέο τεστ</summary>
+      <details className="more"><summary>Γράψε νέο τεστ</summary>
         <p className="muted">Ξεκούραστος και με ζέσταμα. Μέρα 1: έλξεις, pike, πλάγια σανίδα. Μέρα 2: βυθίσεις, κάμψεις, hollow. Άφησε κενό ό,τι δεν μέτρησες.</p>
         {FIELDS.map(([k, n]) => <label key={k} className="field">{n}<input inputMode="numeric" value={form[k] ?? ''} onChange={(e) => setForm({ ...form, [k]: e.target.value.replace(/\D/g, '') })} /></label>)}
         <button className="btn" disabled={!Object.values(form).some(Boolean)} onClick={() => {
@@ -57,12 +58,26 @@ export function Progress() {
       </details>
       <h2>Ιστορικό</h2>
       {[...sorted].reverse().map((s) => (
-        <details key={s.id} className="card"><summary>{s.date} · {s.day} · {DAYS[s.day].title}</summary>
-          {s.entries.map((e) => <p key={e.slot}><b>{EX[e.ex].name}:</b> {e.sets.map((x) => `${x.value}${x.side ? (x.side === 'L' ? 'Α' : 'Δ') : ''}`).join(' · ') || '–'}{e.pain ? ` · πόνος ${e.pain}` : ''}{e.note ? ` · ${e.note}` : ''}</p>)}
-          <button className="btn ghost" onClick={() => { if (confirm('Οριστική διαγραφή αυτής της προπόνησης;')) update((st) => ({ ...st, sessions: st.sessions.filter((x) => x.id !== s.id) })) }}>Διαγραφή</button>
+        <details key={s.id} className="more"><summary>{s.date}: {DAYS[s.day].title}</summary>
+          {s.entries.map((e) => <p key={e.slot}><b>{EX[e.ex].name}:</b> {e.sets.map((x) => `${x.value}${x.side ? (x.side === 'L' ? ' αρ.' : ' δεξ.') : ''}`).join(', ') || '–'}{e.pain ? `. Πόνος ${e.pain} στα 10` : ''}{e.note ? `. ${e.note}` : ''}</p>)}
+          <button className="btn quiet" onClick={() => { if (confirm('Οριστική διαγραφή αυτής της προπόνησης;')) update((st) => ({ ...st, sessions: st.sessions.filter((x) => x.id !== s.id) })) }}>Διαγραφή</button>
         </details>
       ))}
       {!sorted.length && <p className="muted">Η πρώτη σου προπόνηση θα εμφανιστεί εδώ.</p>}
+    </>
+  )
+}
+
+export function Progress() {
+  const [view, setView] = useState<'skills' | 'records'>('skills')
+  return (
+    <main>
+      <h1>Η πορεία μου</h1>
+      <div className="tabs">
+        <button className={view === 'skills' ? 'on' : ''} aria-pressed={view === 'skills'} onClick={() => setView('skills')}>Σκάλες skills</button>
+        <button className={view === 'records' ? 'on' : ''} aria-pressed={view === 'records'} onClick={() => setView('records')}>Τεστ και ιστορικό</button>
+      </div>
+      {view === 'skills' ? <Skills /> : <Records />}
     </main>
   )
 }
